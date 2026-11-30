@@ -1,220 +1,259 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { useState, useEffect } from "react";
 import placesData from "@/data/books.json";
 import PlaceCard from "@/components/PlaceCard";
 
-const MOOD_OPTIONS = [
-  {
-    id: "santai",
-    label: "😊 Lagi Santai",
-    subtitle: "Kafe nyaman buat ngopi & ngobrol santai",
-    matchCategories: ["Kafe • Santai"],
-  },
-  {
-    id: "penat",
-    label: "😫 Lagi Penat",
-    subtitle: "Ruang terbuka hijau & udara segar buat healing",
-    matchCategories: ["Taman • Seru-seruan"],
-  },
-  {
-    id: "seru",
-    label: "🎉 Lagi Seru-seruan",
-    subtitle: "Wisata malam estetik & kuliner legendaris",
-    matchCategories: ["Wisata • Malam", "Kuliner • Legendaris"],
-  },
-  {
-    id: "belajar",
-    label: "📖 Lagi Pengen Belajar",
-    subtitle: "Tempat tenang & kondusif buat nugas atau baca buku",
-    matchCategories: ["Edukasi • Belajar", "Kafe • Santai"],
-  },
+const CATEGORIES = [
+  "Semua",
+  "Kafe • Santai",
+  "Taman • Seru-seruan",
+  "Wisata • Malam",
+  "Edukasi • Belajar",
+  "Kuliner • Legendaris",
 ];
 
-export default function HomePage() {
+const BUDGET_OPTIONS = [
+  { id: "all", label: "Semua Budget" },
+  { id: "gratis", label: "🆓 Gratis (Rp0)" },
+  { id: "10k", label: "💸 ≤ Rp10.000" },
+  { id: "20k", label: "💰 ≤ Rp20.000" },
+  { id: "35k", label: "💳 ≤ Rp35.000" },
+];
+
+function getPlaceBudgetInfo(place: Record<string, unknown>): {
+  isFree: boolean;
+  minPaidCost: number;
+} {
+  const rawText = JSON.stringify(place).toLowerCase();
+  const isFree =
+    rawText.includes("gratis") ||
+    rawText.includes("rp0") ||
+    rawText.includes("rp 0");
+
+  const matches = rawText.match(/rp\s?([\d.]+)/g);
+  let minPaidCost = 15000;
+  if (matches && matches.length > 0) {
+    const numbers = matches
+      .map((m) => parseInt(m.replace(/[^\d]/g, ""), 10))
+      .filter((n) => !isNaN(n) && n >= 1000);
+    if (numbers.length > 0) {
+      minPaidCost = Math.min(...numbers);
+    }
+  }
+
+  return { isFree, minPaidCost };
+}
+
+function PlaceCardSkeleton() {
+  return (
+    <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm animate-pulse">
+      <div className="h-44 bg-gray-200 w-full" />
+      <div className="p-4 space-y-3">
+        <div className="flex justify-between items-center">
+          <div className="h-4 bg-gray-200 rounded-full w-24" />
+          <div className="h-4 bg-gray-200 rounded-full w-12" />
+        </div>
+        <div className="h-5 bg-gray-300 rounded w-3/4" />
+        <div className="h-4 bg-gray-200 rounded w-1/2" />
+        <div className="pt-2">
+          <div className="h-9 bg-gray-200 rounded-xl w-full" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function CatalogPage() {
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedMood, setSelectedMood] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState("Semua");
+  const [selectedBudget, setSelectedBudget] = useState("all");
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const activeMoodObj = MOOD_OPTIONS.find((m) => m.id === selectedMood);
+  // Simulasi Skeleton Loading saat halaman dibuka atau filter berubah
+  useEffect(() => {
+    setIsLoading(true);
+    const timer = setTimeout(() => {
+      setIsLoading(false);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [searchQuery, selectedCategory, selectedBudget]);
 
-  // Fungsi bantu agar pencarian mengabaikan perbedaan spasi (misal: "kayu tangan" vs "kayutangan")
   const normalizeText = (text: string) =>
     text.toLowerCase().replace(/\s+/g, "");
 
-  // Urutan prioritas tampilan di Beranda:
-  // 1. Jika user mengetik di search bar -> tampilkan hasil pencarian (bisa pakai spasi maupun digabung)
-  // 2. Jika user memilih mood -> tampilkan tempat sesuai mood
-  // 3. Default -> tampilkan 4 tempat populer teratas
-  const displayedPlaces = searchQuery.trim()
-    ? placesData.filter((place) => {
-        const q = searchQuery.toLowerCase();
-        const qNoSpace = normalizeText(searchQuery);
-        return (
-          place.name.toLowerCase().includes(q) ||
-          normalizeText(place.name).includes(qNoSpace) ||
-          place.category.toLowerCase().includes(q) ||
-          place.address.toLowerCase().includes(q)
-        );
-      })
-    : activeMoodObj
-    ? placesData.filter((place) =>
-        activeMoodObj.matchCategories.includes(place.category)
-      )
-    : placesData.slice(0, 4);
+  const filteredPlaces = placesData.filter((place) => {
+    const matchesCategory =
+      selectedCategory === "Semua" || place.category === selectedCategory;
+
+    const q = searchQuery.toLowerCase().trim();
+    const qNoSpace = normalizeText(searchQuery);
+    const matchesSearch =
+      !q ||
+      place.name.toLowerCase().includes(q) ||
+      normalizeText(place.name).includes(qNoSpace) ||
+      place.category.toLowerCase().includes(q) ||
+      place.address.toLowerCase().includes(q);
+
+    const { isFree, minPaidCost } = getPlaceBudgetInfo(
+      place as unknown as Record<string, unknown>
+    );
+
+    let matchesBudget = true;
+    if (selectedBudget === "gratis") {
+      matchesBudget = isFree;
+    } else if (selectedBudget === "10k") {
+      matchesBudget = !isFree && minPaidCost <= 10000;
+    } else if (selectedBudget === "20k") {
+      matchesBudget = !isFree && minPaidCost <= 20000;
+    } else if (selectedBudget === "35k") {
+      matchesBudget = !isFree && minPaidCost <= 35000;
+    }
+
+    return matchesCategory && matchesSearch && matchesBudget;
+  });
 
   return (
-    <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
-      {/* 1. HERO BANNER + SEARCH BAR LANGSUNG */}
-      <section className="bg-gradient-to-br from-teal-800 to-teal-950 text-white rounded-3xl p-8 sm:p-12 shadow-md">
-        <div className="max-w-2xl">
-          <span className="inline-block text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-teal-700/80 text-teal-100 mb-4">
-            📍 Panduan Eksplorasi Kota Malang
-          </span>
-          <h1 className="text-3xl sm:text-4xl font-extrabold leading-tight mb-3">
-            Bingung Mau Ke Mana Hari Ini?
-          </h1>
-          <p className="text-teal-100 text-base sm:text-lg leading-relaxed mb-6">
-            Cari langsung nama tempat, kafe, wisata, atau lokasi di Malang
-            lengkap dengan estimasi budget dan rute Google Maps.
-          </p>
-        </div>
+    <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      {/* HEADER RINGKAS */}
+      <div>
+        <h1 className="text-3xl font-extrabold text-gray-900">
+          Daftar Rekomendasi Tempat di Malang
+        </h1>
+        <p className="text-sm text-gray-600 mt-1">
+          Saring destinasi berdasarkan nama tempat, kategori aktivitas, maupun
+          budget yang kamu miliki.
+        </p>
+      </div>
 
-        {/* KOTAK PENCARIAN UTAMA DI BERANDA */}
-        <div className="max-w-2xl relative mb-6">
+      {/* SEARCH BAR + FILTER BUDGET + FILTER KATEGORI */}
+      <div className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+        <div className="relative">
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              if (e.target.value.trim()) setSelectedMood(null);
-            }}
-            placeholder="Cari tempat... (contoh: Kayu Tangan, Nakoa, Bakso, Ijen)"
-            className="w-full px-5 py-4 pl-12 pr-24 bg-white text-gray-900 placeholder-gray-500 rounded-2xl shadow-lg text-sm sm:text-base focus:outline-none focus:ring-4 focus:ring-teal-400/50"
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari nama tempat, kategori, atau jalan di Malang..."
+            className="w-full px-4 py-3 pl-11 pr-20 bg-gray-50 border border-gray-300 rounded-xl text-sm text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:bg-white"
           />
-          <span className="absolute left-4 top-4 text-lg">🔍</span>
+          <span className="absolute left-3.5 top-3 text-base">🔍</span>
           {searchQuery && (
             <button
               onClick={() => setSearchQuery("")}
-              className="absolute right-4 top-3.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 cursor-pointer"
+              className="absolute right-3 top-2.5 text-xs font-bold px-2.5 py-1 rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-800 cursor-pointer"
             >
               Hapus ✕
             </button>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-4">
-          <Link
-            href="/catalog"
-            className="inline-flex items-center gap-2 bg-teal-700 hover:bg-teal-600 text-white font-bold px-5 py-2.5 rounded-xl border border-teal-400/60 shadow-sm transition text-sm"
-          >
-            Lihat Semua Rekomendasi (8 Tempat) →
-          </Link>
-        </div>
-      </section>
-
-      {/* 2. PILIH BERDASARKAN MOOD (INTERAKTIF) */}
-      <section>
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <div>
-            <h2 className="text-xl font-extrabold text-gray-900">
-              Atau Pilih Berdasarkan Mood-mu
-            </h2>
-            <p className="text-sm text-gray-600">
-              Klik salah satu mood di bawah untuk menyaring tempat yang paling
-              pas.
-            </p>
-          </div>
-          {selectedMood && (
-            <button
-              onClick={() => setSelectedMood(null)}
-              className="text-xs font-semibold text-teal-800 hover:underline cursor-pointer"
-            >
-              Reset Pilihan Mood ✕
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-          {MOOD_OPTIONS.map((mood) => {
-            const isActive = selectedMood === mood.id;
-            return (
-              <button
-                key={mood.id}
-                onClick={() => {
-                  setSearchQuery("");
-                  setSelectedMood(isActive ? null : mood.id);
-                }}
-                className={`p-4 rounded-2xl border text-left transition cursor-pointer ${
-                  isActive
-                    ? "bg-teal-700 text-white border-teal-700 shadow-md"
-                    : "bg-white text-gray-900 border-gray-200 hover:border-teal-500 hover:bg-teal-50/50 shadow-sm"
-                }`}
-              >
-                <p className="font-bold text-base mb-1">{mood.label}</p>
-                <p
-                  className={`text-xs leading-snug ${
-                    isActive ? "text-teal-100" : "text-gray-600"
+        {/* FILTER BUDGET */}
+        <div>
+          <p className="text-xs font-bold text-gray-700 mb-2">
+            Filter Budget (Gratis & Berbayar):
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {BUDGET_OPTIONS.map((budget) => {
+              const isActive = selectedBudget === budget.id;
+              return (
+                <button
+                  key={budget.id}
+                  onClick={() => setSelectedBudget(budget.id)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                    isActive
+                      ? "bg-amber-400 text-gray-950 shadow-sm"
+                      : "bg-gray-100 text-gray-700 hover:bg-amber-50 border border-gray-200"
                   }`}
                 >
-                  {mood.subtitle}
-                </p>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* 3. HASIL PENCARIAN / MOOD / TEMPAT POPULER */}
-      <section>
-        <div className="flex flex-wrap items-end justify-between gap-2 mb-5">
-          <div>
-            <h2 className="text-xl font-extrabold text-gray-900">
-              {searchQuery.trim()
-                ? `Hasil Pencarian untuk "${searchQuery}" (${displayedPlaces.length})`
-                : activeMoodObj
-                ? `Rekomendasi Untukmu (${activeMoodObj.label})`
-                : "🔥 Tempat Populer di Malang"}
-            </h2>
-            <p className="text-sm text-gray-600">
-              {searchQuery.trim()
-                ? "Klik Lihat Detail untuk melihat estimasi budget dan rute Google Maps"
-                : activeMoodObj
-                ? activeMoodObj.subtitle
-                : "Beberapa tempat favorit mahasiswa dan wisatawan dengan rating tertinggi"}
-            </p>
+                  {budget.label}
+                </button>
+              );
+            })}
           </div>
-          <Link
-            href="/catalog"
-            className="text-sm font-bold text-teal-800 hover:text-teal-900"
+        </div>
+
+        {/* FILTER KATEGORI */}
+        <div>
+          <p className="text-xs font-bold text-gray-700 mb-2">
+            Filter Kategori:
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {CATEGORIES.map((cat) => {
+              const isActive = selectedCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                    isActive
+                      ? "bg-teal-700 text-white shadow-sm"
+                      : "bg-gray-100 text-gray-700 hover:bg-teal-50 hover:text-teal-800 border border-gray-200"
+                  }`}
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* INFO JUMLAH HASIL */}
+      <div className="flex items-center justify-between text-sm text-gray-600">
+        <p>
+          {isLoading ? (
+            "Memuat data tempat..."
+          ) : (
+            <>
+              Menampilkan{" "}
+              <strong className="text-gray-900">{filteredPlaces.length}</strong>{" "}
+              dari {placesData.length} tempat
+            </>
+          )}
+        </p>
+        {(searchQuery ||
+          selectedCategory !== "Semua" ||
+          selectedBudget !== "all") && (
+          <button
+            onClick={() => {
+              setSearchQuery("");
+              setSelectedCategory("Semua");
+              setSelectedBudget("all");
+            }}
+            className="text-xs font-bold text-teal-800 hover:underline cursor-pointer"
           >
-            Lihat Semua (8 Tempat) →
-          </Link>
-        </div>
-
-        {displayedPlaces.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
-            {displayedPlaces.map((place) => (
-              <PlaceCard
-                key={place.id}
-                id={place.id}
-                name={place.name}
-                category={place.category}
-                distance={place.distance}
-                rating={place.rating}
-                isOpen={place.isOpen}
-                image={place.image}
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="text-center py-12 bg-white border border-gray-300 rounded-2xl text-gray-700">
-            Tempat &quot;{searchQuery}&quot; tidak ditemukan. Coba kata kunci
-            lain seperti <strong>Kopi</strong>, <strong>Taman</strong>, atau{" "}
-            <strong>Malang</strong>.
-          </div>
+            Reset Semua Filter ✕
+          </button>
         )}
-      </section>
+      </div>
+
+      {/* DAFTAR KARTU TEMPAT (DENGAN SKELETON LOADING) */}
+      {isLoading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
+          {Array.from({ length: 8 }).map((_, idx) => (
+            <PlaceCardSkeleton key={idx} />
+          ))}
+        </div>
+      ) : filteredPlaces.length > 0 ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
+          {filteredPlaces.map((place) => (
+            <PlaceCard
+              key={place.id}
+              id={place.id}
+              name={place.name}
+              category={place.category}
+              distance={place.distance}
+              rating={place.rating}
+              isOpen={place.isOpen}
+              image={place.image}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="text-center py-14 bg-white border border-gray-200 rounded-2xl text-gray-700">
+          Tidak ada tempat yang sesuai dengan filter budget/kategori tersebut.
+        </div>
+      )}
     </main>
   );
 }
