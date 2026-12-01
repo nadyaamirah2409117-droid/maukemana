@@ -89,7 +89,6 @@ export default function HomePage() {
   const [selectedBudget, setSelectedBudget] = useState<string>("all");
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Simulasi Skeleton Loading saat halaman dibuka atau filter berubah
   useEffect(() => {
     setIsLoading(true);
     const timer = setTimeout(() => {
@@ -210,7 +209,7 @@ export default function HomePage() {
         <div className="flex flex-wrap items-center gap-4">
           <Link
             href="/catalog"
-            className="inline-flex items-center gap-2 bg-teal-700 hover:bg-teal-600 text-white font-bold px-5 py-2.5 rounded-xl border border-teal-400/60 shadow-sm transition text-sm"
+            className="inline-flex items-center gap-2 bg-white hover:bg-teal-50 text-teal-950 font-extrabold px-5 py-2.5 rounded-xl shadow-md transition text-sm"
           >
             Lihat Semua Rekomendasi (8 Tempat) →
           </Link>
